@@ -1,3 +1,17 @@
-__pycache__/ 
-*.pyc 
-workout.db 
+__pycache__/
+*.pyc
+*.db
+.venv/
+.tmp/
+.env
+credentials.json
+token.json
+AGENTS.md
+AGENTS (1).md
+CLAUDE.md
+GEMINI.md
+directives/
+execution/
+frontend-design/
+skill-creator/
+

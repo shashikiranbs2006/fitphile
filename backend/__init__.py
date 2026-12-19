@@ -1,0 +1,1 @@
+"""Fitphile FastAPI application package."""

@@ -3,39 +3,42 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Fitphile | AI Fitness Companion</title>
-    <!-- FontAwesome for Premium Icons -->
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-    <!-- Core UI Styling -->
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    <title>{% block title %}Fitphile — Movement & Habit Studio{% endblock %}</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <link rel="stylesheet" href="/static/css/style.css">
     {% block head %}{% endblock %}
 </head>
 <body>
+    <header class="site-header">
+        <div class="header-inner">
+            <a href="/dashboard" class="brand">
+                <span class="brand-mark"><i class="fa-solid fa-wave-square"></i></span>
+                <span>Fitphile</span>
+            </a>
 
-    <header class="glass-panel">
-        <a href="{{ url_for('dashboard') }}" class="logo">
-            <i class="fa-solid fa-heart-pulse"></i>
-            <span>FITPHILE</span>
-        </a>
-        <nav class="nav-links">
-            <a href="{{ url_for('dashboard') }}" class="nav-btn {% if request.path == '/dashboard' %}active{% endif %}">
-                <i class="fa-solid fa-gauge"></i> Dashboard
+            <nav class="main-nav" aria-label="Primary">
+                <a href="/dashboard" class="nav-link {% if page == 'dashboard' %}active{% endif %}">Overview</a>
+                <a href="/workout/pushups" class="nav-link {% if page == 'workout' %}active{% endif %}">Train</a>
+                <a href="/habits" class="nav-link {% if page == 'habits' %}active{% endif %}">Habits</a>
+                <a href="/history" class="nav-link {% if page == 'history' %}active{% endif %}">History</a>
+            </nav>
+
+            <a href="/account" class="account-pill" title="Switch or manage account">
+                <span class="avatar-dot">{{ active_user.username[0] | upper }}</span>
+                <span>{{ active_user.username }}</span>
             </a>
-            <a href="{{ url_for('history') }}" class="nav-btn {% if request.path == '/history' %}active{% endif %}">
-                <i class="fa-solid fa-clock-rotate-left"></i> History
-            </a>
-            <a href="{{ url_for('home') }}" class="nav-btn {% if request.path == '/' %}active{% endif %}">
-                <i class="fa-solid fa-user-gear"></i> Profiles ({{ active_user or 'Guest' }})
-            </a>
-        </nav>
+        </div>
     </header>
 
-    <main>
+    <main class="page-shell">
         {% block content %}{% endblock %}
     </main>
 
-    <footer>
-        <p>&copy; 2026 Fitphile AI Workout Tracker. Built with MediaPipe Pose & Flask.</p>
+    <footer class="site-footer">
+        Fitphile · Client-side MediaPipe pose estimation with WebSocket biomechanical telemetry
     </footer>
 
     {% block scripts %}{% endblock %}

@@ -1,0 +1,255 @@
+{% extends 'base.html' %}
+
+{% block title %}Habits · Fitphile{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <h1 class="page-title">Daily habits</h1>
+        <p class="page-subtitle">Track hydration, running distance, sleep, and custom daily targets alongside your strength sessions.</p>
+    </div>
+    <div class="kpi-cell" style="padding:10px 16px;">
+        <span class="kpi-label">Habit streak</span>
+        <strong class="tabular" id="habit-streak" style="margin-left:8px;">0 days</strong>
+    </div>
+</div>
+
+<div class="dashboard-grid">
+    <div class="stack-col">
+        <section class="panel">
+            <div class="panel-header">
+                <h2 class="panel-title">Hydration</h2>
+                <span class="tabular" id="water-progress-text" style="font-weight:600;">0 / 2500 ml</span>
+            </div>
+            <div class="progress-track" style="margin-bottom:14px;">
+                <div id="water-progress-bar" class="progress-fill" style="width:0%;"></div>
+            </div>
+            <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
+                <button class="btn btn-primary btn-sm" onclick="addWater(250)">+250 ml</button>
+                <button class="btn btn-secondary btn-sm" onclick="addWater(500)">+500 ml</button>
+                <button class="btn btn-secondary btn-sm" onclick="addWater(750)">+750 ml</button>
+            </div>
+        </section>
+
+        <section class="panel">
+            <div class="panel-header">
+                <h2 class="panel-title">Log a run or cardio session</h2>
+                <span class="tabular" id="run-progress-text" style="font-weight:600;">0 / 5.0 km</span>
+            </div>
+            <div class="progress-track" style="margin-bottom:16px;">
+                <div id="run-progress-bar" class="progress-fill good" style="width:0%;"></div>
+            </div>
+            <form id="run-form" class="form-grid" onsubmit="submitRun(event)">
+                <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
+                    <div>
+                        <label class="field-label" for="run-km">Distance (km)</label>
+                        <input class="input" id="run-km" type="number" step="0.1" min="0.1" placeholder="5.0" required>
+                    </div>
+                    <div>
+                        <label class="field-label" for="run-min">Duration (minutes)</label>
+                        <input class="input" id="run-min" type="number" step="1" min="1" placeholder="28" required>
+                    </div>
+                </div>
+                <div>
+                    <label class="field-label" for="run-notes">Notes (optional)</label>
+                    <input class="input" id="run-notes" type="text" maxlength="120" placeholder="Morning tempo run">
+                </div>
+                <div>
+                    <button type="submit" class="btn btn-primary">Log run</button>
+                </div>
+            </form>
+        </section>
+
+        <section class="panel">
+            <div class="panel-header">
+                <h2 class="panel-title">Sleep & custom habit</h2>
+            </div>
+            <form class="form-grid" onsubmit="submitCustomHabit(event)">
+                <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px;">
+                    <div>
+                        <label class="field-label" for="habit-type">Type</label>
+                        <select class="input" id="habit-type">
+                            <option value="sleep">Sleep</option>
+                            <option value="custom">Custom</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="field-label" for="habit-label">Label</label>
+                        <input class="input" id="habit-label" type="text" value="Sleep" required>
+                    </div>
+                    <div>
+                        <label class="field-label" for="habit-value">Value</label>
+                        <input class="input" id="habit-value" type="number" step="0.5" min="0.5" placeholder="7.5" required>
+                    </div>
+                </div>
+                <div style="display:flex;gap:12px;align-items:flex-end;">
+                    <div style="flex:1;">
+                        <label class="field-label" for="habit-unit">Unit</label>
+                        <input class="input" id="habit-unit" type="text" value="hrs" required>
+                    </div>
+                    <button type="submit" class="btn btn-secondary">Add entry</button>
+                </div>
+            </form>
+        </section>
+    </div>
+
+    <div class="stack-col">
+        <section class="panel">
+            <div class="panel-header">
+                <h2 class="panel-title">Daily goals</h2>
+            </div>
+            <form class="form-grid" onsubmit="saveGoals(event)">
+                <div>
+                    <label class="field-label" for="goal-water">Water target (ml)</label>
+                    <input class="input" id="goal-water" type="number" min="500" max="10000" step="100" required>
+                </div>
+                <div>
+                    <label class="field-label" for="goal-run">Run target (km)</label>
+                    <input class="input" id="goal-run" type="number" min="0.5" max="100" step="0.5" required>
+                </div>
+                <div>
+                    <button type="submit" class="btn btn-secondary">Save goals</button>
+                </div>
+            </form>
+        </section>
+
+        <section class="panel">
+            <div class="panel-header">
+                <h2 class="panel-title">Recent habit log</h2>
+            </div>
+            <div id="habit-log-container">
+                <p style="color:var(--ink-secondary);font-size:0.9rem;">Loading entries…</p>
+            </div>
+        </section>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+async function refreshHabits() {
+    const [todayRes, listRes] = await Promise.all([
+        fetch('/api/habits/today'),
+        fetch('/api/habits?days=14')
+    ]);
+    const today = await todayRes.json();
+    const list = await listRes.json();
+
+    document.getElementById('habit-streak').textContent = `${today.streak_days} ${today.streak_days === 1 ? 'day' : 'days'}`;
+    document.getElementById('water-progress-text').textContent = `${today.water_ml} / ${today.water_goal_ml} ml`;
+    document.getElementById('water-progress-bar').style.width = `${Math.min(100, Math.round((today.water_ml / today.water_goal_ml) * 100))}%`;
+
+    document.getElementById('run-progress-text').textContent = `${today.run_km} / ${today.run_goal_km} km`;
+    document.getElementById('run-progress-bar').style.width = `${Math.min(100, Math.round((today.run_km / today.run_goal_km) * 100))}%`;
+
+    document.getElementById('goal-water').value = today.water_goal_ml;
+    document.getElementById('goal-run').value = today.run_goal_km;
+
+    const container = document.getElementById('habit-log-container');
+    if (!list.logs.length) {
+        container.innerHTML = '<p style="color:var(--ink-secondary);font-size:0.9rem;">No habits logged in the past 14 days.</p>';
+        return;
+    }
+
+    container.innerHTML = `
+        <table class="data-table">
+            <thead>
+                <tr>
+                    <th>Date</th>
+                    <th>Habit</th>
+                    <th>Amount</th>
+                    <th></th>
+                </tr>
+            </thead>
+            <tbody>
+                ${list.logs.map(item => {
+                    let extra = '';
+                    if (item.habit_type === 'run' && item.duration_seconds) {
+                        const paceMin = (item.duration_seconds / 60) / item.value;
+                        extra = ` <span style="color:var(--ink-muted);font-size:0.8rem;">(${paceMin.toFixed(1)} min/km)</span>`;
+                    }
+                    return `
+                        <tr>
+                            <td>${item.logged_date}</td>
+                            <td><strong>${item.label}</strong></td>
+                            <td>${item.value} ${item.unit}${extra}</td>
+                            <td style="text-align:right;">
+                                <button class="btn btn-secondary btn-sm" onclick="deleteHabit(${item.id})" title="Delete">
+                                    <i class="fa-solid fa-trash"></i>
+                                </button>
+                            </td>
+                        </tr>
+                    `;
+                }).join('')}
+            </tbody>
+        </table>
+    `;
+}
+
+async function addWater(ml) {
+    await fetch('/api/habits', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ habit_type: 'water', label: 'Water intake', value: ml, unit: 'ml' })
+    });
+    refreshHabits();
+}
+
+async function submitRun(e) {
+    e.preventDefault();
+    const km = parseFloat(document.getElementById('run-km').value);
+    const mins = parseInt(document.getElementById('run-min').value, 10);
+    const notes = document.getElementById('run-notes').value;
+    await fetch('/api/habits', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+            habit_type: 'run',
+            label: 'Run',
+            value: km,
+            unit: 'km',
+            duration_seconds: mins * 60,
+            notes
+        })
+    });
+    e.target.reset();
+    refreshHabits();
+}
+
+async function submitCustomHabit(e) {
+    e.preventDefault();
+    await fetch('/api/habits', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+            habit_type: document.getElementById('habit-type').value,
+            label: document.getElementById('habit-label').value,
+            value: parseFloat(document.getElementById('habit-value').value),
+            unit: document.getElementById('habit-unit').value
+        })
+    });
+    document.getElementById('habit-value').value = '';
+    refreshHabits();
+}
+
+async function saveGoals(e) {
+    e.preventDefault();
+    await fetch('/api/habits/goals', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+            daily_water_goal_ml: parseInt(document.getElementById('goal-water').value, 10),
+            daily_run_goal_km: parseFloat(document.getElementById('goal-run').value)
+        })
+    });
+    refreshHabits();
+}
+
+async function deleteHabit(id) {
+    await fetch(`/api/habits/${id}`, { method: 'DELETE' });
+    refreshHabits();
+}
+
+refreshHabits();
+</script>
+{% endblock %}

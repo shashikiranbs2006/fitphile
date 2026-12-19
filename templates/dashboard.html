@@ -1,79 +1,274 @@
 {% extends 'base.html' %}
 
+{% block title %}Overview · Fitphile{% endblock %}
+
+{% block head %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+{% endblock %}
+
 {% block content %}
-<div class="welcome-section">
-    <h1>Welcome Back, <span class="gradient-text">{{ username }}</span>!</h1>
-    <p>Select a tracking module to start your exercise session and count your repetitions automatically.</p>
+<div class="page-header">
+    <div>
+        <h1 class="page-title">Training overview</h1>
+        <p class="page-subtitle">Launch a guided routine, track a single movement, or log today's hydration and cardio.</p>
+    </div>
+    <a href="/workout/pushups" class="btn btn-primary">
+        <i class="fa-solid fa-video"></i> Start free session
+    </a>
 </div>
 
-<!-- Stats Summary Dashboard Panel -->
-<div class="stats-summary">
-    <div class="stat-box glass-panel">
-        <div class="stat-icon"><i class="fa-solid fa-dumbbell"></i></div>
-        <div class="stat-details">
-            <h3>Workouts Completed</h3>
-            <div class="stat-val">{{ stats.total_workouts }}</div>
-        </div>
+<section class="kpi-strip" aria-label="Summary metrics">
+    <div class="kpi-cell">
+        <div class="kpi-label">Workouts completed</div>
+        <div class="kpi-value" id="kpi-sessions">0</div>
     </div>
-    
-    <div class="stat-box glass-panel">
-        <div class="stat-icon"><i class="fa-solid fa-repeat"></i></div>
-        <div class="stat-details">
-            <h3>Total Reps</h3>
-            <div class="stat-val">{{ stats.total_reps }}</div>
-        </div>
+    <div class="kpi-cell">
+        <div class="kpi-label">Total repetitions</div>
+        <div class="kpi-value" id="kpi-reps">0</div>
     </div>
-    
-    <div class="stat-box glass-panel">
-        <div class="stat-icon"><i class="fa-solid fa-fire"></i></div>
-        <div class="stat-details">
-            <h3>Calories Burned</h3>
-            <div class="stat-val">{{ stats.total_calories }} kcal</div>
-        </div>
+    <div class="kpi-cell">
+        <div class="kpi-label">Average form score</div>
+        <div class="kpi-value" id="kpi-form">—</div>
+    </div>
+    <div class="kpi-cell">
+        <div class="kpi-label">Active streak</div>
+        <div class="kpi-value" id="kpi-streak">0 days</div>
+    </div>
+</section>
+
+<div class="dashboard-grid">
+    <div class="stack-col">
+        <section class="panel">
+            <div class="panel-header">
+                <h2 class="panel-title">Guided routines</h2>
+                <span style="font-size:0.84rem;color:var(--ink-muted);">Auto set tracking & rest timer</span>
+            </div>
+            <div id="routines-list" class="routine-list">
+                <div style="color:var(--ink-secondary);font-size:0.9rem;">Loading routines…</div>
+            </div>
+        </section>
+
+        <section class="panel">
+            <div class="panel-header">
+                <h2 class="panel-title">Movement modules</h2>
+                <span style="font-size:0.84rem;color:var(--ink-muted);">Single-exercise camera tracking</span>
+            </div>
+            <div class="modules-grid">
+                <div class="module-card">
+                    <div>
+                        <div class="module-head">
+                            <span class="module-icon"><i class="fa-solid fa-arrow-down"></i></span>
+                            <h3 class="module-title">Push-ups</h3>
+                        </div>
+                        <p class="module-desc" style="margin-top:8px;">Scores elbow depth, lockout extension, and hip alignment.</p>
+                    </div>
+                    <a href="/workout/pushups" class="btn btn-secondary btn-sm">Start push-ups</a>
+                </div>
+
+                <div class="module-card">
+                    <div>
+                        <div class="module-head">
+                            <span class="module-icon"><i class="fa-solid fa-arrows-up-down"></i></span>
+                            <h3 class="module-title">Squats</h3>
+                        </div>
+                        <p class="module-desc" style="margin-top:8px;">Measures knee flexion depth, upright torso angle, and tempo.</p>
+                    </div>
+                    <a href="/workout/squats" class="btn btn-secondary btn-sm">Start squats</a>
+                </div>
+
+                <div class="module-card">
+                    <div>
+                        <div class="module-head">
+                            <span class="module-icon"><i class="fa-solid fa-person-walking"></i></span>
+                            <h3 class="module-title">Lunges</h3>
+                        </div>
+                        <p class="module-desc" style="margin-top:8px;">Tracks bilateral knee flexion and left-right balance.</p>
+                    </div>
+                    <a href="/workout/lunges" class="btn btn-secondary btn-sm">Start lunges</a>
+                </div>
+
+                <div class="module-card">
+                    <div>
+                        <div class="module-head">
+                            <span class="module-icon"><i class="fa-solid fa-stopwatch"></i></span>
+                            <h3 class="module-title">Plank hold</h3>
+                        </div>
+                        <p class="module-desc" style="margin-top:8px;">Monitors spinal line and body tilt for clean isometric timing.</p>
+                    </div>
+                    <a href="/workout/plank" class="btn btn-secondary btn-sm">Start plank</a>
+                </div>
+            </div>
+        </section>
+    </div>
+
+    <div class="stack-col">
+        <section class="panel">
+            <div class="panel-header">
+                <h2 class="panel-title">Today's habits</h2>
+                <a href="/habits" style="font-size:0.85rem;color:var(--accent-primary);font-weight:600;">Manage habits</a>
+            </div>
+
+            <div style="margin-bottom:18px;">
+                <div style="display:flex;justify-content:space-between;font-size:0.88rem;margin-bottom:6px;">
+                    <span style="font-weight:600;">Hydration</span>
+                    <span class="tabular" id="water-label">0 / 2500 ml</span>
+                </div>
+                <div class="progress-track">
+                    <div class="progress-fill" id="water-bar" style="width:0%;"></div>
+                </div>
+                <div style="display:flex;gap:8px;margin-top:10px;">
+                    <button class="btn btn-secondary btn-sm" onclick="quickWater(250)">+250 ml</button>
+                    <button class="btn btn-secondary btn-sm" onclick="quickWater(500)">+500 ml</button>
+                </div>
+            </div>
+
+            <div>
+                <div style="display:flex;justify-content:space-between;font-size:0.88rem;margin-bottom:6px;">
+                    <span style="font-weight:600;">Running & cardio</span>
+                    <span class="tabular" id="run-label">0 / 5.0 km</span>
+                </div>
+                <div class="progress-track">
+                    <div class="progress-fill good" id="run-bar" style="width:0%;"></div>
+                </div>
+                <div style="margin-top:10px;">
+                    <a href="/habits" class="btn btn-secondary btn-sm">Log run</a>
+                </div>
+            </div>
+        </section>
+
+        <section class="panel">
+            <div class="panel-header">
+                <h2 class="panel-title">7-day rep volume</h2>
+                <span style="font-size:0.84rem;color:var(--ink-muted);" id="weekly-cal">0 kcal</span>
+            </div>
+            <div style="height:200px;">
+                <canvas id="weekly-chart"></canvas>
+            </div>
+        </section>
+
+        <section class="panel">
+            <div class="panel-header">
+                <h2 class="panel-title">Personal records</h2>
+            </div>
+            <div class="telemetry-row">
+                <span>Best push-up set</span>
+                <strong class="tabular" id="pr-pushup">0 reps</strong>
+            </div>
+            <div class="telemetry-row">
+                <span>Best squat set</span>
+                <strong class="tabular" id="pr-squat">0 reps</strong>
+            </div>
+            <div class="telemetry-row">
+                <span>Longest plank hold</span>
+                <strong class="tabular" id="pr-plank">0s</strong>
+            </div>
+            <div class="telemetry-row">
+                <span>Peak form score</span>
+                <strong class="tabular" id="pr-form">—</strong>
+            </div>
+        </section>
     </div>
 </div>
+{% endblock %}
 
-<!-- Exercise Catalog Section -->
-<h2 class="section-title">Exercise Modules</h2>
-<div class="exercises-grid">
-    <!-- Push-ups -->
-    <div class="exercise-card glass-panel">
-        <div>
-            <div class="ex-icon"><i class="fa-solid fa-arrow-down-up-lock"></i></div>
-            <h3>Push-ups</h3>
-            <p>Monitors shoulder-elbow-wrist alignment to check chest depth and arm extensions.</p>
-        </div>
-        <a href="{{ url_for('workout', exercise='pushups') }}" class="btn btn-primary">Start Session</a>
-    </div>
+{% block scripts %}
+<script>
+let weeklyChart = null;
 
-    <!-- Squats -->
-    <div class="exercise-card glass-panel">
-        <div>
-            <div class="ex-icon"><i class="fa-solid fa-arrows-up-down"></i></div>
-            <h3>Squats</h3>
-            <p>Analyzes hip-knee-ankle angles to evaluate depth consistency and leg symmetry.</p>
-        </div>
-        <a href="{{ url_for('workout', exercise='squats') }}" class="btn btn-primary">Start Session</a>
-    </div>
+async function loadDashboard() {
+    const [summaryRes, routinesRes, habitsRes] = await Promise.all([
+        fetch('/api/analytics/summary'),
+        fetch('/api/workouts/routines'),
+        fetch('/api/habits/today')
+    ]);
 
-    <!-- Lunges -->
-    <div class="exercise-card glass-panel">
-        <div>
-            <div class="ex-icon"><i class="fa-solid fa-person-walking-arrow-right"></i></div>
-            <h3>Lunges</h3>
-            <p>Tracks left and right knee flexion independently to verify form depth and posture.</p>
-        </div>
-        <a href="{{ url_for('workout', exercise='lunges') }}" class="btn btn-primary">Start Session</a>
-    </div>
+    const summary = await summaryRes.json();
+    const routinesData = await routinesRes.json();
+    const habits = await habitsRes.json();
 
-    <!-- Planks -->
-    <div class="exercise-card glass-panel">
-        <div>
-            <div class="ex-icon"><i class="fa-solid fa-stopwatch"></i></div>
-            <h3>Planks</h3>
-            <p>Measures angular body tilt and spinal alignment coordinates for scale-invariant core timing.</p>
-        </div>
-        <a href="{{ url_for('workout', exercise='plank') }}" class="btn btn-primary">Start Session</a>
-    </div>
-</div>
+    document.getElementById('kpi-sessions').textContent = summary.total_sessions;
+    document.getElementById('kpi-reps').textContent = summary.total_reps;
+    document.getElementById('kpi-form').textContent = summary.avg_form_score > 0 ? `${summary.avg_form_score}%` : '—';
+    document.getElementById('kpi-streak').textContent = `${summary.workout_streak_days} ${summary.workout_streak_days === 1 ? 'day' : 'days'}`;
+    document.getElementById('weekly-cal').textContent = `${summary.total_calories} kcal total`;
+
+    const prs = summary.personal_records;
+    document.getElementById('pr-pushup').textContent = `${prs.pushup_reps} reps`;
+    document.getElementById('pr-squat').textContent = `${prs.squat_reps} reps`;
+    document.getElementById('pr-plank').textContent = `${prs.plank_seconds}s`;
+    document.getElementById('pr-form').textContent = prs.best_form_score > 0 ? `${prs.best_form_score}%` : '—';
+
+    renderRoutines(routinesData.routines);
+    renderHabits(habits);
+    renderChart(summary.weekly_series);
+}
+
+function renderRoutines(routines) {
+    const container = document.getElementById('routines-list');
+    container.innerHTML = routines.map(r => {
+        const firstEx = r.steps[0].exercise;
+        const stepSummary = r.steps.map(s =>
+            s.target_reps ? `${s.sets}×${s.target_reps} ${s.label}` : `${s.sets}×${s.target_seconds}s ${s.label}`
+        ).join(' · ');
+        return `
+            <div class="routine-item">
+                <div>
+                    <div class="routine-name">${r.name}</div>
+                    <div class="routine-meta">${stepSummary} · ${r.rest_seconds}s rest</div>
+                </div>
+                <a href="/workout/${firstEx}?routine=${r.id}" class="btn btn-primary btn-sm">Start</a>
+            </div>
+        `;
+    }).join('');
+}
+
+function renderHabits(habits) {
+    const waterPct = Math.min(100, Math.round((habits.water_ml / habits.water_goal_ml) * 100));
+    document.getElementById('water-label').textContent = `${habits.water_ml} / ${habits.water_goal_ml} ml`;
+    document.getElementById('water-bar').style.width = `${waterPct}%`;
+
+    const runPct = Math.min(100, Math.round((habits.run_km / habits.run_goal_km) * 100));
+    document.getElementById('run-label').textContent = `${habits.run_km} / ${habits.run_goal_km} km`;
+    document.getElementById('run-bar').style.width = `${runPct}%`;
+}
+
+async function quickWater(ml) {
+    await fetch('/api/habits', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ habit_type: 'water', label: 'Water intake', value: ml, unit: 'ml' })
+    });
+    const res = await fetch('/api/habits/today');
+    renderHabits(await res.json());
+}
+
+function renderChart(series) {
+    const ctx = document.getElementById('weekly-chart').getContext('2d');
+    if (weeklyChart) weeklyChart.destroy();
+    weeklyChart = new Chart(ctx, {
+        type: 'bar',
+        data: {
+            labels: series.map(d => d.label),
+            datasets: [{
+                label: 'Reps',
+                data: series.map(d => d.reps),
+                backgroundColor: '#1d4ed8',
+                borderRadius: 6,
+                barThickness: 22
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: { legend: { display: false } },
+            scales: {
+                y: { beginAtZero: true, grid: { color: '#eef1f5' }, ticks: { precision: 0 } },
+                x: { grid: { display: false } }
+            }
+        }
+    });
+}
+
+loadDashboard();
+</script>
 {% endblock %}

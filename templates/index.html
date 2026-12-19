@@ -1,83 +1,113 @@
 {% extends 'base.html' %}
 
+{% block title %}Account · Fitphile{% endblock %}
+
 {% block content %}
-<div class="welcome-section">
-    <h1><span class="gradient-text">Personalize Your Fitness</span></h1>
-    <p>Select your profile or create a new one to log your workout progress and track metrics.</p>
+<div class="page-header">
+    <div>
+        <h1 class="page-title">Account & profile</h1>
+        <p class="page-subtitle">Currently signed in as <strong>{{ active_user.username }}</strong>. Create a personal account to isolate your workout and habit history.</p>
+    </div>
+    {% if not active_user.is_guest %}
+    <button class="btn btn-secondary" onclick="switchGuest()">Switch to Guest demo</button>
+    {% endif %}
 </div>
 
-<div class="user-selector-container glass-panel">
-    <h2>Select Profile</h2>
-    
-    <div class="profile-grid">
-        {% for user in users %}
-        <div class="profile-card glass-panel {% if user.username == active_user %}active{% endif %}" 
-             onclick="selectProfile({{ user.id }})">
-            <div class="profile-avatar">{{ user.username[0] | upper }}</div>
-            <div class="profile-name">{{ user.username }}</div>
-        </div>
-        {% endfor %}
-    </div>
+<div id="auth-error" class="alert-error" style="display:none;margin-bottom:20px;"></div>
 
-    <div class="register-form">
-        <input type="text" id="new-username" placeholder="Enter new profile name..." maxlength="15">
-        <button class="btn btn-primary" onclick="createProfile()">
-            <i class="fa-solid fa-user-plus"></i> Create
-        </button>
-    </div>
-    
-    <div id="error-message" style="color: #ef4444; font-size: 0.9rem; text-align: center; margin-top: 15px; display: none;"></div>
+<div class="dashboard-grid" style="grid-template-columns:1fr 1fr;">
+    <section class="panel">
+        <div class="panel-header">
+            <h2 class="panel-title">Sign in</h2>
+        </div>
+        <form class="form-grid" onsubmit="handleLogin(event)">
+            <div>
+                <label class="field-label" for="login-username">Username</label>
+                <input class="input" id="login-username" type="text" required>
+            </div>
+            <div>
+                <label class="field-label" for="login-password">Password</label>
+                <input class="input" id="login-password" type="password" required>
+            </div>
+            <div>
+                <button type="submit" class="btn btn-primary">Sign in</button>
+            </div>
+        </form>
+    </section>
+
+    <section class="panel">
+        <div class="panel-header">
+            <h2 class="panel-title">Create account</h2>
+        </div>
+        <form class="form-grid" onsubmit="handleRegister(event)">
+            <div>
+                <label class="field-label" for="reg-username">Username</label>
+                <input class="input" id="reg-username" type="text" minlength="2" maxlength="40" required>
+            </div>
+            <div>
+                <label class="field-label" for="reg-email">Email (optional)</label>
+                <input class="input" id="reg-email" type="email" maxlength="120">
+            </div>
+            <div>
+                <label class="field-label" for="reg-password">Password</label>
+                <input class="input" id="reg-password" type="password" minlength="4" required>
+            </div>
+            <div>
+                <button type="submit" class="btn btn-secondary">Create account</button>
+            </div>
+        </form>
+    </section>
 </div>
 {% endblock %}
 
 {% block scripts %}
 <script>
-    function selectProfile(userId) {
-        fetch('/set_user', {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-            },
-            body: JSON.stringify({ user_id: userId })
-        })
-        .then(res => res.json())
-        .then(data => {
-            if (data.success) {
-                window.location.href = '/dashboard';
-            } else {
-                showError(data.error);
-            }
-        });
-    }
+function showAuthError(msg) {
+    const el = document.getElementById('auth-error');
+    el.textContent = msg;
+    el.style.display = 'block';
+}
 
-    function createProfile() {
-        const username = document.getElementById('new-username').value.trim();
-        if (!username) {
-            showError("Profile name cannot be empty.");
-            return;
-        }
-        
-        fetch('/set_user', {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-            },
-            body: JSON.stringify({ username: username })
+async function handleLogin(e) {
+    e.preventDefault();
+    const res = await fetch('/api/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+            username: document.getElementById('login-username').value,
+            password: document.getElementById('login-password').value
         })
-        .then(res => res.json())
-        .then(data => {
-            if (data.success) {
-                window.location.href = '/dashboard';
-            } else {
-                showError(data.error);
-            }
-        });
+    });
+    if (res.ok) {
+        window.location.href = '/dashboard';
+    } else {
+        const err = await res.json();
+        showAuthError(err.detail || 'Sign in failed.');
     }
+}
 
-    function showError(msg) {
-        const errDiv = document.getElementById('error-message');
-        errDiv.textContent = msg;
-        errDiv.style.display = 'block';
+async function handleRegister(e) {
+    e.preventDefault();
+    const res = await fetch('/api/auth/register', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+            username: document.getElementById('reg-username').value,
+            email: document.getElementById('reg-email').value || null,
+            password: document.getElementById('reg-password').value
+        })
+    });
+    if (res.ok) {
+        window.location.href = '/dashboard';
+    } else {
+        const err = await res.json();
+        showAuthError(err.detail || 'Registration failed.');
     }
+}
+
+async function switchGuest() {
+    await fetch('/api/auth/guest', { method: 'POST' });
+    window.location.href = '/dashboard';
+}
 </script>
 {% endblock %}

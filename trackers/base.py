@@ -1,4 +1,11 @@
+"""Base classes, landmarks, and telemetry types for exercise trackers."""
+
+import time
+from dataclasses import asdict, dataclass, field
+
 import numpy as np
+
+from trackers.filters import OneEuroFilter
 
 
 class PoseLandmark:
@@ -16,47 +23,138 @@ class PoseLandmark:
     RIGHT_ANKLE = 28
 
 
+@dataclass
+class RepEvent:
+    """Biomechanical telemetry emitted upon completing a single repetition."""
+
+    rep_number: int
+    form_score: float
+    min_angle: float
+    max_angle: float
+    tempo_ms: int
+    symmetry_score: float = 100.0
+    feedback: str = ""
+
+    def to_dict(self) -> dict:
+        return asdict(self)
+
+
+@dataclass
+class FrameTelemetry:
+    """Per-frame output returned to the client over WebSocket or REST."""
+
+    exercise: str
+    count: int
+    state: str
+    feedback: str
+    primary_angle: float
+    secondary_angle: float | None
+    form_score: float
+    avg_form_score: float
+    duration_seconds: int
+    calories: float
+    completed_rep: RepEvent | None = None
+
+    def to_dict(self) -> dict:
+        data = asdict(self)
+        if self.completed_rep is not None:
+            data["completed_rep"] = self.completed_rep.to_dict()
+        return data
+
+
+def get_calorie_estimate(exercise: str, count: int, duration_seconds: int) -> float:
+    """Estimate calories burned for a given exercise, rep count, and duration."""
+    rates = {
+        "pushup": count * 0.45,
+        "squat": count * 0.32,
+        "lunge": count * 0.35,
+        "plank": duration_seconds * 0.15,
+    }
+    return round(rates.get(exercise, 0.0), 2)
+
+
 class ExerciseTracker:
-    def __init__(self, name):
+    """Abstract base class for deterministic biomechanical exercise trackers."""
+
+    def __init__(self, name: str) -> None:
         self.name = name
         self.count = 0
         self.state = "Up"
         self.feedback = "Position yourself in front of the camera"
         self.duration_seconds = 0
-        self.start_time = None
+        self.start_time: float | None = None
+        self.session_start_time: float = time.time()
+        self.primary_angle: float = 0.0
+        self.secondary_angle: float | None = None
+        self.current_form_score: float = 100.0
+        self.rep_history: list[RepEvent] = field(default_factory=list) if False else []
 
-    def reset(self):
+        self._angle_filter = OneEuroFilter(min_cutoff=1.4, beta=0.025)
+        self._secondary_filter = OneEuroFilter(min_cutoff=1.2, beta=0.015)
+
+        # Per-rep tracking state
+        self._rep_start_ts: float | None = None
+        self._rep_min_angle: float = 180.0
+        self._rep_max_angle: float = 0.0
+        self._rep_posture_penalties: list[float] = []
+
+    @property
+    def avg_form_score(self) -> float:
+        if not self.rep_history:
+            return round(self.current_form_score, 1) if self.duration_seconds > 0 else 0.0
+        return round(sum(r.form_score for r in self.rep_history) / len(self.rep_history), 1)
+
+    def reset(self) -> None:
         self.count = 0
         self.state = "Up"
         self.feedback = "Tracker reset. Ready to start!"
         self.duration_seconds = 0
         self.start_time = None
+        self.session_start_time = time.time()
+        self.primary_angle = 0.0
+        self.secondary_angle = None
+        self.current_form_score = 100.0
+        self.rep_history.clear()
+        self._angle_filter.reset()
+        self._secondary_filter.reset()
+        self._rep_start_ts = None
+        self._rep_min_angle = 180.0
+        self._rep_max_angle = 0.0
+        self._rep_posture_penalties.clear()
 
-    def calculate_angle(self, a, b, c):
-        """Calculates the 2D angle (in degrees) at joint b given points a, b, c."""
-        a = np.array(a)
-        b = np.array(b)
-        c = np.array(c)
-        ba = a - b
-        bc = c - b
-        cosine_angle = np.dot(ba, bc) / (np.linalg.norm(ba) * np.linalg.norm(bc) + 1e-9)
-        return np.degrees(np.arccos(np.clip(cosine_angle, -1.0, 1.0)))
+    @staticmethod
+    def calculate_angle(a: tuple[float, float], b: tuple[float, float], c: tuple[float, float]) -> float:
+        """Calculate the 2D interior angle (degrees) at joint `b` given points a, b, c."""
+        pa = np.array(a, dtype=float)
+        pb = np.array(b, dtype=float)
+        pc = np.array(c, dtype=float)
+        ba = pa - pb
+        bc = pc - pb
+        denom = float(np.linalg.norm(ba) * np.linalg.norm(bc)) + 1e-9
+        cosine_angle = float(np.dot(ba, bc)) / denom
+        return float(np.degrees(np.arccos(np.clip(cosine_angle, -1.0, 1.0))))
 
-    def get_more_visible_side(self, landmarks, left_indices, right_indices):
-        """
-        Returns (a, b, c) as (x, y) tuples for the more visible side,
-        plus 'left' or 'right' string.
-        Uses normalized coordinates directly (no frame dimensions needed).
-        """
-        left_visibility = sum(landmarks[idx].visibility for idx in left_indices)
-        right_visibility = sum(landmarks[idx].visibility for idx in right_indices)
+    @staticmethod
+    def get_more_visible_side(landmarks, left_indices: list[int], right_indices: list[int]):
+        """Return ((x, y) points..., side) for whichever body side has higher visibility."""
+        left_visibility = sum(getattr(landmarks[idx], "visibility", 1.0) for idx in left_indices)
+        right_visibility = sum(getattr(landmarks[idx], "visibility", 1.0) for idx in right_indices)
 
         chosen = left_indices if left_visibility >= right_visibility else right_indices
-        side = 'left' if left_visibility >= right_visibility else 'right'
-
+        side = "left" if left_visibility >= right_visibility else "right"
         points = [(landmarks[idx].x, landmarks[idx].y) for idx in chosen]
-        return points[0], points[1], points[2], side
+        return *points, side
 
-    def process_landmarks(self, landmarks):
-        """Override in subclasses. Receives list of landmark objects, updates self.count/state/feedback."""
+    def _begin_rep_window(self, angle: float, ts: float) -> None:
+        if self._rep_start_ts is None:
+            self._rep_start_ts = ts
+            self._rep_min_angle = angle
+            self._rep_max_angle = angle
+            self._rep_posture_penalties.clear()
+        else:
+            self._rep_min_angle = min(self._rep_min_angle, angle)
+            self._rep_max_angle = max(self._rep_max_angle, angle)
+
+    def process_landmarks(self, landmarks, timestamp_s: float | None = None) -> FrameTelemetry:
+        """Process pose landmarks and return structured FrameTelemetry."""
         raise NotImplementedError("Subclasses must implement process_landmarks")
