@@ -351,11 +351,14 @@ async function init() {
     );
     poseLandmarker = await PoseLandmarker.createFromOptions(vision, {
         baseOptions: {
-            modelAssetPath: "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task",
+            modelAssetPath: "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/1/pose_landmarker_full.task",
             delegate: "GPU"
         },
         runningMode: "VIDEO",
-        numPoses: 1
+        numPoses: 1,
+        minPoseDetectionConfidence: 0.65,
+        minPosePresenceConfidence: 0.65,
+        minTrackingConfidence: 0.65
     });
 
     document.getElementById('loading-overlay').style.display = 'none';
@@ -392,14 +395,15 @@ function processFrame() {
         const lms = result.landmarks[0];
         if (!drawUtils) drawUtils = new DrawingUtils(ctx);
 
+        const visibleLms = lms.filter(lm => (lm.visibility ?? 1.0) >= 0.5);
         ctx.save();
         ctx.scale(-1, 1);
         ctx.translate(-canvas.width, 0);
         drawUtils.drawConnectors(lms, PoseLandmarker.POSE_CONNECTIONS, {
-            color: 'rgba(29, 78, 216, 0.85)',
-            lineWidth: 2.5
+            color: 'rgba(29, 78, 216, 0.7)',
+            lineWidth: 2
         });
-        drawUtils.drawLandmarks(lms, {
+        drawUtils.drawLandmarks(visibleLms, {
             color: '#ffffff',
             fillColor: '#059669',
             radius: 3.5

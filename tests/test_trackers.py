@@ -137,6 +137,22 @@ def test_plank_tracker_measures_hold_duration():
     assert res.form_score >= 85.0
 
 
+def test_pushup_ignores_sitting_or_offscreen_landmarks():
+    tracker = PushupTracker()
+    lms = _blank_landmarks()
+    # Upright sitting posture (shoulder above hip) + low-visibility off-screen wrists
+    lms[PoseLandmark.LEFT_SHOULDER] = FakeLandmark(0.4, 0.3, visibility=0.95)
+    lms[PoseLandmark.LEFT_ELBOW] = FakeLandmark(0.35, 0.6, visibility=0.9)
+    lms[PoseLandmark.LEFT_WRIST] = FakeLandmark(0.4, 1.15, visibility=0.2)
+    lms[PoseLandmark.LEFT_HIP] = FakeLandmark(0.4, 0.85, visibility=0.9)
+    lms[PoseLandmark.RIGHT_SHOULDER] = FakeLandmark(0.6, 0.3, visibility=0.1)
+
+    for i in range(10):
+        res = tracker.process_landmarks(lms, timestamp_s=1.0 + i * 0.1)
+    assert tracker.count == 0
+    assert "frame" in res.feedback.lower() or "plank" in res.feedback.lower()
+
+
 def test_registry_creates_expected_trackers():
     assert isinstance(create_tracker("pushups"), PushupTracker)
     assert isinstance(create_tracker("squat"), SquatTracker)

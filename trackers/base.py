@@ -1,7 +1,8 @@
 """Base classes, landmarks, and telemetry types for exercise trackers."""
 
+import math
 import time
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass
 
 import numpy as np
 
@@ -76,6 +77,10 @@ def get_calorie_estimate(exercise: str, count: int, duration_seconds: int) -> fl
 class ExerciseTracker:
     """Abstract base class for deterministic biomechanical exercise trackers."""
 
+    MIN_VISIBILITY = 0.60
+    MIN_REP_TEMPO_MS = 450
+    MIN_DOWN_FRAMES = 2
+
     def __init__(self, name: str) -> None:
         self.name = name
         self.count = 0
@@ -87,16 +92,16 @@ class ExerciseTracker:
         self.primary_angle: float = 0.0
         self.secondary_angle: float | None = None
         self.current_form_score: float = 100.0
-        self.rep_history: list[RepEvent] = field(default_factory=list) if False else []
+        self.rep_history: list[RepEvent] = []
 
         self._angle_filter = OneEuroFilter(min_cutoff=1.4, beta=0.025)
         self._secondary_filter = OneEuroFilter(min_cutoff=1.2, beta=0.015)
 
-        # Per-rep tracking state
         self._rep_start_ts: float | None = None
         self._rep_min_angle: float = 180.0
         self._rep_max_angle: float = 0.0
         self._rep_posture_penalties: list[float] = []
+        self._down_frames: int = 0
 
     @property
     def avg_form_score(self) -> float:
@@ -121,6 +126,7 @@ class ExerciseTracker:
         self._rep_min_angle = 180.0
         self._rep_max_angle = 0.0
         self._rep_posture_penalties.clear()
+        self._down_frames = 0
 
     @staticmethod
     def calculate_angle(a: tuple[float, float], b: tuple[float, float], c: tuple[float, float]) -> float:
@@ -133,6 +139,30 @@ class ExerciseTracker:
         denom = float(np.linalg.norm(ba) * np.linalg.norm(bc)) + 1e-9
         cosine_angle = float(np.dot(ba, bc)) / denom
         return float(np.degrees(np.arccos(np.clip(cosine_angle, -1.0, 1.0))))
+
+    @staticmethod
+    def torso_angle_from_horizontal(
+        shoulder: tuple[float, float], hip: tuple[float, float]
+    ) -> float:
+        """Return torso inclination in degrees from horizontal (0 = flat plank, 90 = upright)."""
+        dx = abs(hip[0] - shoulder[0])
+        dy = abs(hip[1] - shoulder[1])
+        return math.degrees(math.atan2(dy, max(dx, 1e-6)))
+
+    @classmethod
+    def landmarks_are_valid(
+        cls, landmarks, indices: list[int], min_visibility: float | None = None
+    ) -> bool:
+        """Verify all required landmarks are in-frame (0.02..0.98) and meet visibility threshold."""
+        thresh = min_visibility if min_visibility is not None else cls.MIN_VISIBILITY
+        for idx in indices:
+            lm = landmarks[idx]
+            vis = getattr(lm, "visibility", 1.0)
+            if vis < thresh:
+                return False
+            if not (0.02 <= lm.x <= 0.98 and 0.02 <= lm.y <= 0.98):
+                return False
+        return True
 
     @staticmethod
     def get_more_visible_side(landmarks, left_indices: list[int], right_indices: list[int]):
@@ -154,6 +184,11 @@ class ExerciseTracker:
         else:
             self._rep_min_angle = min(self._rep_min_angle, angle)
             self._rep_max_angle = max(self._rep_max_angle, angle)
+
+    def _reset_rep_window(self) -> None:
+        self._rep_start_ts = None
+        self._down_frames = 0
+        self._rep_posture_penalties.clear()
 
     def process_landmarks(self, landmarks, timestamp_s: float | None = None) -> FrameTelemetry:
         """Process pose landmarks and return structured FrameTelemetry."""

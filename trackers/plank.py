@@ -1,10 +1,15 @@
-"""Plank isometric hold tracker with spinal alignment and body-tilt scoring."""
+"""Plank isometric hold tracker with visibility gating and spinal alignment scoring."""
 
 import time
 
 import numpy as np
 
-from trackers.base import ExerciseTracker, FrameTelemetry, PoseLandmark, get_calorie_estimate
+from trackers.base import (
+    ExerciseTracker,
+    FrameTelemetry,
+    PoseLandmark,
+    get_calorie_estimate,
+)
 
 
 class PlankTracker(ExerciseTracker):
@@ -41,6 +46,11 @@ class PlankTracker(ExerciseTracker):
             right_vis = sum(getattr(landmarks[i], "visibility", 1.0) for i in right_indices)
             chosen = left_indices if left_vis >= right_vis else right_indices
 
+            if not self.landmarks_are_valid(landmarks, chosen):
+                self.state = "Rest"
+                self.feedback = "Place camera side-on so shoulders, hips, knees, and ankles are in frame."
+                return self._snapshot()
+
             shoulder = (landmarks[chosen[0]].x, landmarks[chosen[0]].y)
             hip = (landmarks[chosen[1]].x, landmarks[chosen[1]].y)
             knee = (landmarks[chosen[2]].x, landmarks[chosen[2]].y)
@@ -56,7 +66,6 @@ class PlankTracker(ExerciseTracker):
             self.primary_angle = round(hip_angle, 1)
             self.secondary_angle = round(body_tilt, 1)
 
-            # Form score: 180 deg hip & knee alignment + low body tilt
             hip_score = max(0.0, 100.0 - max(0.0, 175.0 - hip_angle) * 2.5)
             knee_score = max(0.0, 100.0 - max(0.0, 175.0 - knee_angle) * 2.0)
             tilt_score = max(0.0, 100.0 - max(0.0, body_tilt - 10.0) * 2.0)
@@ -81,6 +90,9 @@ class PlankTracker(ExerciseTracker):
         except (IndexError, AttributeError):
             self.feedback = "Place camera side-on for plank detection."
 
+        return self._snapshot()
+
+    def _snapshot(self) -> FrameTelemetry:
         return FrameTelemetry(
             exercise=self.name,
             count=self.duration_seconds,

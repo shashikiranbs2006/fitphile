@@ -1,8 +1,14 @@
-"""Lunge biomechanical tracker with bilateral knee flexion and symmetry scoring."""
+"""Lunge biomechanical tracker with bilateral knee visibility gating and symmetry scoring."""
 
 import time
 
-from trackers.base import ExerciseTracker, FrameTelemetry, PoseLandmark, RepEvent, get_calorie_estimate
+from trackers.base import (
+    ExerciseTracker,
+    FrameTelemetry,
+    PoseLandmark,
+    RepEvent,
+    get_calorie_estimate,
+)
 
 
 class LungeTracker(ExerciseTracker):
@@ -15,6 +21,16 @@ class LungeTracker(ExerciseTracker):
         completed_rep: RepEvent | None = None
 
         try:
+            required = [
+                PoseLandmark.LEFT_HIP, PoseLandmark.LEFT_KNEE, PoseLandmark.LEFT_ANKLE,
+                PoseLandmark.RIGHT_HIP, PoseLandmark.RIGHT_KNEE, PoseLandmark.RIGHT_ANKLE,
+            ]
+            if not self.landmarks_are_valid(landmarks, required):
+                self._reset_rep_window()
+                self.state = "Up"
+                self.feedback = "Step back so both legs (hips, knees, ankles) are fully in frame."
+                return self._snapshot(ts, completed_rep)
+
             left_knee = self.calculate_angle(
                 (landmarks[PoseLandmark.LEFT_HIP].x, landmarks[PoseLandmark.LEFT_HIP].y),
                 (landmarks[PoseLandmark.LEFT_KNEE].x, landmarks[PoseLandmark.LEFT_KNEE].y),
@@ -36,36 +52,44 @@ class LungeTracker(ExerciseTracker):
                 self._begin_rep_window(lead_knee, ts)
 
             if smooth_left < 100 or smooth_right < 100:
-                if self.state != "Down":
+                self._down_frames += 1
+                if self._down_frames >= self.MIN_DOWN_FRAMES and self.state != "Down":
                     self.state = "Down"
                     self.feedback = "Good lunge depth! Push back to start."
             elif smooth_left > 145 and smooth_right > 145:
                 if self.state == "Down":
-                    self.count += 1
-                    self.state = "Up"
-
-                    depth_score = max(0.0, min(100.0, (120.0 - self._rep_min_angle) / 30.0 * 100.0))
-                    # In a clean split lunge, both knees bend roughly 85-105 deg
-                    angle_diff = abs(smooth_left - smooth_right)
-                    symmetry_score = max(0.0, min(100.0, 100.0 - angle_diff * 0.6))
-                    form_score = round(0.75 * depth_score + 0.25 * symmetry_score, 1)
-                    self.current_form_score = form_score
-
                     tempo_ms = int((ts - (self._rep_start_ts or ts)) * 1000)
-                    rep_note = "Balanced lunge!" if form_score >= 82 else "Drop back knee closer to floor."
-                    self.feedback = f"{rep_note} Total: {self.count}"
+                    if tempo_ms >= self.MIN_REP_TEMPO_MS:
+                        self.count += 1
+                        self.state = "Up"
 
-                    completed_rep = RepEvent(
-                        rep_number=self.count,
-                        form_score=form_score,
-                        min_angle=round(self._rep_min_angle, 1),
-                        max_angle=round(max(smooth_left, smooth_right), 1),
-                        tempo_ms=max(0, tempo_ms),
-                        symmetry_score=round(symmetry_score, 1),
-                        feedback=rep_note,
-                    )
-                    self.rep_history.append(completed_rep)
-                    self._rep_start_ts = None
+                        depth_score = max(0.0, min(100.0, (120.0 - self._rep_min_angle) / 30.0 * 100.0))
+                        angle_diff = abs(smooth_left - smooth_right)
+                        symmetry_score = max(0.0, min(100.0, 100.0 - angle_diff * 0.6))
+                        form_score = round(0.75 * depth_score + 0.25 * symmetry_score, 1)
+                        self.current_form_score = form_score
+
+                        rep_note = (
+                            "Balanced lunge!" if form_score >= 82 else "Drop back knee closer to floor."
+                        )
+                        self.feedback = f"{rep_note} Total: {self.count}"
+
+                        completed_rep = RepEvent(
+                            rep_number=self.count,
+                            form_score=form_score,
+                            min_angle=round(self._rep_min_angle, 1),
+                            max_angle=round(max(smooth_left, smooth_right), 1),
+                            tempo_ms=tempo_ms,
+                            symmetry_score=round(symmetry_score, 1),
+                            feedback=rep_note,
+                        )
+                        self.rep_history.append(completed_rep)
+                    else:
+                        self.state = "Up"
+                        self.feedback = "Control your lunge tempo."
+                    self._reset_rep_window()
+                else:
+                    self._down_frames = 0
             else:
                 if self.state == "Down":
                     self.feedback = "Return to upright standing position."
@@ -75,7 +99,10 @@ class LungeTracker(ExerciseTracker):
         except (IndexError, AttributeError):
             self.feedback = "Align your full body in the camera frame."
 
-        elapsed = int(ts - self.session_start_time)
+        return self._snapshot(ts, completed_rep)
+
+    def _snapshot(self, ts: float, completed_rep: RepEvent | None) -> FrameTelemetry:
+        elapsed = max(0, int(ts - self.session_start_time))
         return FrameTelemetry(
             exercise=self.name,
             count=self.count,
@@ -85,7 +112,7 @@ class LungeTracker(ExerciseTracker):
             secondary_angle=self.secondary_angle,
             form_score=self.current_form_score,
             avg_form_score=self.avg_form_score,
-            duration_seconds=max(0, elapsed),
-            calories=get_calorie_estimate(self.name, self.count, max(0, elapsed)),
+            duration_seconds=elapsed,
+            calories=get_calorie_estimate(self.name, self.count, elapsed),
             completed_rep=completed_rep,
         )
